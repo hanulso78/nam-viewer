@@ -132,7 +132,7 @@ proc ::app::Build {} {
 	bind .nb <<NotebookTabClose>> {::app::Close %d}
 	bind .nb <<NotebookTabChanged>> ::app::Sync
 
-	rtk::startpage .nb.start -title "NAM Viewer" \
+	rtk::startpage .nb.start -title "NAM Viewer $::app::version" \
 		-subtitle "The animations and the packet traces of ns-2, on Windows and Linux. Made with tkribbon." \
 		-starttext "Open" -recenttext "Recent traces"
 	.nb.start action add open -text "Open a trace" -detail "An animation (.nam) or a packet trace (.tr)" \
@@ -164,7 +164,7 @@ proc ::app::Build {} {
 
 proc ::app::BuildRibbon {} {
 	variable speed
-	rtk::ribbon .r -systemtab "File" -systemcommand { ::app::ShowBackstage } -search 0
+	rtk::ribbon .r -systemtab "File" -systemcommand { ::app::ShowBackstage "" } -search 0
 	pack .r -side top -fill x
 
 	.r tab add home -text "Home"
@@ -283,7 +283,7 @@ proc ::app::Browse {url} {
 	}
 }
 
-proc ::app::ShowBackstage {{page ""}} {
+proc ::app::ShowBackstage {{page ""} args} {
 	if { $page ne "" } { .bs show $page } else { .bs show }
 }
 

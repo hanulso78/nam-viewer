@@ -3,8 +3,8 @@
 #
 #     tclkit-cli.exe build.tcl ?win|linux|all? ?-kit dir? ?-wrap wrap9.tcl? ?-version x.y?
 #
-# win    dist/nam-viewer-<version>-win-amd64.exe, with the icon icons/app.ico
-# linux  dist/nam-viewer-<version>-linux-x86_64.tar.gz, the executable in a folder with the README
+# win    dist/<version>/nam-viewer-<version>-win-amd64.exe, with the icon icons/app.ico
+# linux  dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz, the executable in a folder with the README
 #
 # -kit is the folder of the tkribbon tclkits (tclkit-tkribbon-*-tcl9.0.4-win-amd64.exe and
 # tclkit-tkribbon-*-tcl9.0.4-linux-x86_64.tar.gz); -wrap is wrap9.tcl of MyTcl's tools. Both can also be
@@ -67,7 +67,7 @@ proc ::build::Wrap {out vfs runtime args} {
 proc ::build::Win {vfs} {
 	variable root
 	variable version
-	set out [file join $root dist nam-viewer-$version-win-amd64.exe]
+	set out [file join $root dist $version nam-viewer-$version-win-amd64.exe]
 	Wrap $out $vfs [Runtime tclkit-tkribbon-*-tcl@-win-amd64.exe] -icon [file join $root icons app.ico]
 }
 
@@ -144,7 +144,7 @@ proc ::build::Linux {vfs} {
 	set exe [file join $tmp nam-viewer]
 	Wrap $exe $vfs $runtime
 	set name nam-viewer-$version-linux-x86_64
-	set out [file join $root dist $name.tar.gz]
+	set out [file join $root dist $version $name.tar.gz]
 	Tar $out [list $name/nam-viewer 0o755 [Read $exe] $name/README.md 0o644 [Read [file join $root README.md]]]
 	Say "[file nativename $out]   [format %.1f [expr {[file size $out] / 1048576.0}]] MB"
 }
@@ -172,6 +172,21 @@ proc ::build::Main {argv} {
 	set vfs [Vfs]
 	if { $target in {win all} } { Win $vfs }
 	if { $target in {linux all} } { Linux $vfs }
+	Notes
+}
+
+# dist/<version>/release-notes.md, from release-notes/<version>.md
+proc ::build::Notes {} {
+	variable root
+	variable version
+	set notes [file join $root release-notes $version.md]
+	if { ![file isfile $notes] } {
+		Say "no release-notes/$version.md"
+		return
+	}
+	file mkdir [file join $root dist $version]
+	file copy -force $notes [file join $root dist $version release-notes.md]
+	Say [file nativename [file join $root dist $version release-notes.md]]
 }
 
 if { [catch { ::build::Main $argv } msg] } {

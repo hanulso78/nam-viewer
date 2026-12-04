@@ -87,7 +87,8 @@ NsTrace::Csv $t flows flows.csv
     tclkit-cli build.tcl ?win|linux|all?
 
 wraps `namview.tcl` (as `main.tcl`), `lib`, `icons` and `examples` into a Tcl 9 tclkit with tkribbon and writes
-`dist/nam-viewer-<version>-win-amd64.exe` and `dist/nam-viewer-<version>-linux-x86_64.tar.gz`. See the top of
+`dist/<version>/nam-viewer-<version>-win-amd64.exe` and `dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz`, with
+`dist/<version>/release-notes.md` from `release-notes/<version>.md`. See the top of
 `build.tcl` for where it looks for the kits. `tools/mkicon.tcl` makes `icons/app.png` and `icons/app.ico` from
 `icons/app.svg`.
 
