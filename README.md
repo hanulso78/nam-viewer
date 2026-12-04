@@ -4,7 +4,8 @@ A free viewer for the traces of the **ns-2** network simulator, on Windows and L
 traces (`.nam`) and shows the statistics of the packet traces (`.tr`). One executable, nothing to install, no
 Tcl/Tk 8.4 or old `nam` build to compile.
 
-**Made with [tkribbon](https://github.com/hanulso78/tkribbon-release)**, a ribbon and widget library for Tcl/Tk.
+**Made with [tkribbon](https://github.com/hanulso78/tkribbon-release)**, a ribbon and widget library for Tcl/Tk, and built with
+[MyTcl](https://github.com/hanulso78/mytcl-release), a Tcl/Tk IDE.
 
 ![The animation of showcase.nam](docs/animation-light.png)
 
@@ -45,6 +46,12 @@ way. Light and dark themes are on the View tab.
 | | |
 |---|---|
 | ![Animation, dark](docs/animation-dark.png) | ![Statistics, light](docs/statistics-light.png) |
+
+On Linux (AlmaLinux 8, the same program from the tar.gz), a wireless network with the range of its nodes:
+
+| | |
+|---|---|
+| ![Wireless network on Linux](docs/linux-wireless-dark.png) | ![Statistics on Linux](docs/linux-statistics-light.png) |
 
 ## Download and run
 
@@ -88,7 +95,7 @@ NsTrace::Csv $t flows flows.csv
 
 wraps `namview.tcl` (as `main.tcl`), `lib`, `icons` and `examples` into a Tcl 9 tclkit with tkribbon and writes
 `dist/<version>/nam-viewer-<version>-win-amd64.exe` and `dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz`, with
-`dist/<version>/release-notes.md` from `release-notes/<version>.md`. See the top of
+`dist/<version>/release-notes.md` from `release-notes/<version>.md` when there is one. See the top of
 `build.tcl` for where it looks for the kits. `tools/mkicon.tcl` makes `icons/app.png` and `icons/app.ico` from
 `icons/app.svg`.
 
@@ -96,7 +103,7 @@ wraps `namview.tcl` (as `main.tcl`), `lib`, `icons` and `examples` into a Tcl 9 
 
 The ribbon, backstage, start page, tabs, status bar, graphs, data grids and key-figure tiles are widgets of
 **[tkribbon](https://github.com/hanulso78/tkribbon-release)**, a widget library for Tcl/Tk (and Python's tkinter) written in C. The program was written and
-debugged in **MyTcl**, a Tcl/Tk IDE.
+debugged in **[MyTcl](https://github.com/hanulso78/mytcl-release)**, a Tcl/Tk IDE.
 
 Icons: Visual Studio Image Library (Microsoft).
 

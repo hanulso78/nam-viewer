@@ -72,10 +72,12 @@ proc ::nsstats::view {w args} {
 	# the totals: a key figure tile on a card each
 	set cards [ttk::frame $w.cards -padding {6 0}]
 	set i 0
+	# 76 pixels for a line of 15 (Segoe UI 9), more for larger fonts
+	set height [expr {max(76, round(76 * [font metrics TkDefaultFont -linespace] / 15.0))}]
 	foreach {id title units} {duration Duration s sent Sent packets received Received packets
 			dropped Dropped packets throughput Throughput "" delay Delay ""} {
 		rtk::card $cards.$id -shadow 4 -padding 2
-		rtk::kpi $cards.$id.k -title $title -value - -units $units -height 76 -padding 8
+		rtk::kpi $cards.$id.k -title $title -value - -units $units -height $height -padding 8
 		pack $cards.$id.k -in [$cards.$id content] -fill both -expand 1
 		grid $cards.$id -row 0 -column $i -sticky nsew -padx 3 -pady 4
 		grid columnconfigure $cards $i -weight 1 -uniform card
@@ -93,8 +95,10 @@ proc ::nsstats::view {w args} {
 	ttk::notebook $w.nb
 	foreach {tab title} {flows Flows places Links drops Drops} {
 		set f [ttk::frame $w.nb.$tab]
-		rtk::datagrid $f.g -rowheader 0 -stripes 1 -yscrollcommand [list $f.y set] -height 160
+		rtk::datagrid $f.g -rowheader 0 -stripes 1 -yscrollcommand [list $f.y set] \
+			-xscrollcommand [list ::nsstats::XScroll $f.x] -height 160
 		ttk::scrollbar $f.y -orient vertical -command [list $f.g yview]
+		ttk::scrollbar $f.x -orient horizontal -command [list $f.g xview]
 		pack $f.y -side right -fill y
 		pack $f.g -side left -fill both -expand 1
 		$w.nb add $f -text $title
@@ -231,11 +235,26 @@ proc ::nsstats::Progress {w part} {
 
 # ------------------------------------------------------------------ the tables
 
+# The horizontal scroll bar of a table, there only while the columns are wider than the table
+proc ::nsstats::XScroll {sb first last} {
+	$sb set $first $last
+	set need [expr {$first > 0.0 || $last < 1.0}]
+	if { $need && [winfo manager $sb] eq "" } {
+		pack $sb -side bottom -fill x -before [winfo parent $sb].y
+	} elseif { !$need && [winfo manager $sb] ne "" } {
+		pack forget $sb
+	}
+}
+
 proc ::nsstats::Grid {g columns} {
 	$g clear
 	$g configure -columns [lmap c $columns { lindex $c 0 }]
+	# the widths are for Segoe UI 9 (ten digits 70 pixels); wider fonts (DejaVu Sans on Linux) get wider
+	# columns, and a column is never narrower than its title
+	set scale [expr {max(1.0, [font measure TkDefaultFont 0123456789] / 70.0)}]
 	foreach c $columns {
 		lassign $c id text width anchor extra
+		set width [expr {max(round($width * $scale), [font measure TkDefaultFont $text] + 20)}]
 		$g column configure $id -text $text -width $width -anchor $anchor -editable 0 {*}$extra
 	}
 }

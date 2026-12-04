@@ -5,3 +5,5 @@
 /icons/mkicon-error.txt
 # files the examples write
 /examples/*-flows.csv
+# release notes, kept out of the repository
+/release-notes/
