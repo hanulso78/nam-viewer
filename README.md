@@ -1,5 +1,7 @@
 # NAM Viewer
 
+**NAM (Network Animator) for ns-2, on Windows and Linux**, with the statistics of the trace files.
+
 A free viewer for the traces of the **ns-2** network simulator, on Windows and Linux: it plays the animation
 traces (`.nam`) and shows the statistics of the packet traces (`.tr`). One executable, nothing to install, no
 Tcl/Tk 8.4 or old `nam` build to compile.
@@ -15,6 +17,17 @@ Students, teachers and researchers who still run ns-2 (2.35) for courses, papers
 two chores after every run: getting the original `nam` to build and start, and writing awk scripts to get the
 throughput, delay and loss out of the `.tr` file. NAM Viewer does both from the files your scripts already write
 with `$ns namtrace-all` and `$ns trace-all`.
+
+It is an alternative to the original Network Animator when that one will not run:
+
+- there is no ready-made `nam` for Windows, and building it needs Tcl/Tk 8.4 and otcl/tclcl of the ns-allinone
+  package;
+- on recent Ubuntu, Debian or Fedora the old `nam` binary does not start, or crashes when it opens a trace;
+- ns-2 runs in WSL or on a server, where `nam` stops with `couldn't connect to display`: open the traces with the
+  Windows program instead (WSL files are under `\\wsl$\` in Explorer).
+
+NAM Viewer reads the same `.nam` files and needs nothing else. In the `finish` procedure of your script,
+`exec nam out.nam &` can become `exec nam-viewer out.nam out.tr &`, or open the files after the run.
 
 ## Animation (.nam)
 
