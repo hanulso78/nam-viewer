@@ -68,10 +68,17 @@ On Linux (AlmaLinux 8, the same program from the tar.gz), a wireless network wit
 
 ## Download and run
 
+From the [latest release](https://github.com/hanulso78/nam-viewer/releases/latest):
+
 | System | File |
 |---|---|
-| Windows 10/11, 64-bit | `nam-viewer-1.0-win-amd64.exe`: run it |
-| Linux x86_64 | `nam-viewer-1.0-linux-x86_64.tar.gz`: unpack, then `./nam-viewer` |
+| Windows 10/11, 64-bit | [nam-viewer-1.0-win-amd64.exe](https://github.com/hanulso78/nam-viewer/releases/download/v1.0/nam-viewer-1.0-win-amd64.exe): run it |
+| Linux x86_64 | [nam-viewer-1.0-linux-x86_64.tar.gz](https://github.com/hanulso78/nam-viewer/releases/download/v1.0/nam-viewer-1.0-linux-x86_64.tar.gz): unpack, then `./nam-viewer` |
+
+**Windows says "Windows protected your PC"?** The program is not signed with a code-signing certificate, so
+Microsoft Defender SmartScreen warns about it the first time. Click **More info**, then **Run anyway**. If your
+browser holds the download back, choose **Keep**. Another way: right-click the file, Properties, tick
+**Unblock**, then run it.
 
 Open traces with **Open** (Ctrl+O), by dropping them on the window, or from the command line:
 
