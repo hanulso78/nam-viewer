@@ -1,0 +1,7 @@
+# build output
+/build/
+/dist/
+# made by tools/mkicon.tcl when it fails
+/icons/mkicon-error.txt
+# files the examples write
+/examples/*-flows.csv
