@@ -260,9 +260,27 @@ proc ::app::BuildBackstage {} {
 	ttk::label $B.about.icons -text "Icons: Visual Studio Image Library (Microsoft)."
 	pack $B.about.name -anchor w -pady {0 12}
 	pack $B.about.what $B.about.made -anchor w -pady {0 10}
+	foreach {id url} {
+		site https://github.com/hanulso78/nam-viewer
+		tkribbon https://github.com/hanulso78/tkribbon-release
+	} {
+		ttk::label $B.about.$id -text [expr {$id eq "site" ? "NAM Viewer: $url" : "tkribbon: $url"}] \
+			-foreground [::rtk::palette accent] -cursor hand2
+		bind $B.about.$id <Button-1> [list ::app::Browse $url]
+	}
 	pack $B.about.ver $B.about.icons -anchor w -pady {0 4}
+	pack $B.about.site -anchor w -pady {12 4}
+	pack $B.about.tkribbon -anchor w -pady {0 4}
 	.bs add about -text "About" -image [Icon StatusInformation] -page $B.about
 	.bs add exit -text "Exit" -image [Icon Exit] -command ::app::Quit -bottom 1
+}
+
+proc ::app::Browse {url} {
+	if { $::tcl_platform(platform) eq "windows" } {
+		catch { exec {*}[auto_execok start] "" $url & }
+	} else {
+		catch { exec xdg-open $url & }
+	}
 }
 
 proc ::app::ShowBackstage {{page ""}} {
@@ -552,6 +570,9 @@ proc ::app::SetTheme {style} {
 	::rtk::themeribbon .r
 	RecolorIcons
 	. configure -background [::rtk::palette bg]
+	foreach id {site tkribbon} {
+		catch { [.bs body].about.$id configure -foreground [::rtk::palette accent] }
+	}
 	dict for {page d} $pages {
 		$page configure -background [::rtk::palette bg]
 		if { [dict get $d kind] eq "nam" } {

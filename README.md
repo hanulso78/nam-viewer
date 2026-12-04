@@ -4,6 +4,8 @@ A free viewer for the traces of the **ns-2** network simulator, on Windows and L
 traces (`.nam`) and shows the statistics of the packet traces (`.tr`). One executable, nothing to install, no
 Tcl/Tk 8.4 or old `nam` build to compile.
 
+**Made with [tkribbon](https://github.com/hanulso78/tkribbon-release)**, a ribbon and widget library for Tcl/Tk.
+
 ![The animation of showcase.nam](docs/animation-light.png)
 
 ## Who it is for
@@ -63,7 +65,7 @@ Keys: Space or F5 play/pause, Left/Right step, Home back to the start, Ctrl+W cl
 
 ## Run from the sources
 
-NAM Viewer is a Tcl/Tk program. It needs tkribbon (free for personal use; see its license), for example a
+NAM Viewer is a Tcl/Tk program. It needs [tkribbon](https://github.com/hanulso78/tkribbon-release) (free for personal use; see its license), for example a
 tkribbon tclkit of Tcl/Tk 8.6 or 9.0:
 
     tclkit-tkribbon namview.tcl ?file ...?
@@ -92,7 +94,7 @@ wraps `namview.tcl` (as `main.tcl`), `lib`, `icons` and `examples` into a Tcl 9 
 ## Made with tkribbon, built with MyTcl
 
 The ribbon, backstage, start page, tabs, status bar, graphs, data grids and key-figure tiles are widgets of
-**tkribbon**, a widget library for Tcl/Tk (and Python's tkinter) written in C. The program was written and
+**[tkribbon](https://github.com/hanulso78/tkribbon-release)**, a widget library for Tcl/Tk (and Python's tkinter) written in C. The program was written and
 debugged in **MyTcl**, a Tcl/Tk IDE.
 
 Icons: Visual Studio Image Library (Microsoft).
@@ -100,5 +102,5 @@ Icons: Visual Studio Image Library (Microsoft).
 ## License
 
 The sources are under the [MIT License](LICENSE). The ready-made executables contain a tkribbon runtime and may be
-used and passed on free of charge by anyone, organizations included; tkribbon in other programs is under its own
-license.
+used and passed on free of charge by anyone, organizations included; tkribbon in other programs is under [its own
+license](https://github.com/hanulso78/tkribbon-release).
