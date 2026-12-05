@@ -427,10 +427,26 @@ proc ::namviewer::ToggleTheme {w} {
 	upvar #0 [V $w] S
 	variable themes
 	set S(theme) [expr {$S(theme) eq "light" ? "dark" : "light"}]
-	set S(c) [dict get $themes $S(theme)]
+	set S(c) [dict merge [dict get $themes $S(theme)] [expr {[info exists S(tint)] ? $S(tint) : {}}]]
 	# the tkribbon widgets of the viewer (the graph) in the same light or dark, the rest of the program as it is
 	catch { rtk::themescope $w [expr {$S(theme) eq "light" ? "light" : "darkgray"}] }
 	Theme $w
+	BuildScene $w
+	DrawTimeline $w
+	DrawGraph $w
+	Frame $w
+}
+
+# The network in light or dark, with some colors of a theme of the program over those of the viewer: a dict of
+# bg, grid, panel, text, dim, node, nodeline, link, head (any of them; {} for the viewer's own)
+proc ::namviewer::tint {w mode {colors {}}} {
+	upvar #0 [V $w] S
+	variable themes
+	set S(tint) $colors
+	set S(theme) $mode
+	set S(c) [dict merge [dict get $themes $mode] $colors]
+	Theme $w
+	if { $S(trace) eq "" || $S(loading) } { catch { Empty $w }; return }
 	BuildScene $w
 	DrawTimeline $w
 	DrawGraph $w

@@ -32,3 +32,9 @@ nam-viewer-*-linux-x86_64.tar.gz) contain a tkribbon runtime. They may be used,
 copied and passed on free of charge by anyone, organizations included, for any
 purpose. This permission is for the runtime as part of NAM Viewer only; using
 tkribbon in other programs is under the tkribbon license.
+
+You may not extract, unpack or copy the tkribbon runtime (its libraries,
+packages and files) out of these executables, nor use it apart from NAM Viewer,
+for example to run other programs with it or to build other programs on it.
+Doing so needs a tkribbon license. The NAM Viewer sources inside the
+executables stay under the MIT license above, like those in this repository.

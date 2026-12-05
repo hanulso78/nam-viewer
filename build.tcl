@@ -3,8 +3,12 @@
 #
 #     tclkit-cli.exe build.tcl ?win|linux|all? ?-kit dir? ?-wrap wrap9.tcl? ?-version x.y?
 #
-# win    dist/<version>/nam-viewer-<version>-win-amd64.exe, with the icon icons/app.ico
-# linux  dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz, the executable in a folder with the README
+# win    dist/<version>/nam-viewer-<version>-win-amd64.exe, with the icon icons/app.ico, and
+#        dist/<version>/nam-viewer-cli-<version>-win-amd64.exe, the command line alone (a console program)
+# linux  dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz, the executables in a folder with the README
+#
+# The command-line programs (nam-viewer-cli) are the same main.tcl and lib on a console tclkit without Tk
+# (tclkit-cli of MyTcl's tools, next to wrap9.tcl: 9.0.4/tclkit-cli.exe and ../linux/tclkit/9.0.4/tclkit-cli).
 #
 # -kit is the folder of the tkribbon tclkits (tclkit-tkribbon-*-tcl9.0.4-win-amd64.exe and
 # tclkit-tkribbon-*-tcl9.0.4-linux-x86_64.tar.gz); -wrap is wrap9.tcl of MyTcl's tools. Both can also be
@@ -46,6 +50,28 @@ proc ::build::Vfs {} {
 	return $vfs
 }
 
+# build/cli.vfs: main.tcl and the packages, for a console tclkit
+proc ::build::CliVfs {} {
+	variable root
+	set vfs [file join $root build cli.vfs]
+	file delete -force $vfs
+	file mkdir $vfs
+	file copy [file join $root namview.tcl] [file join $vfs main.tcl]
+	file copy [file join $root lib] [file join $vfs lib]
+	return $vfs
+}
+
+# The console tclkit of MyTcl's tools: win or linux
+proc ::build::CliRuntime {system} {
+	variable wrap
+	variable tcl
+	set tools [file dirname $wrap]
+	set path [expr {$system eq "win" ? [file join $tools $tcl tclkit-cli.exe]
+		: [file join [file dirname $tools] linux tclkit $tcl tclkit-cli]}]
+	if { ![file isfile $path] } { error "no console tclkit at $path" }
+	return $path
+}
+
 proc ::build::Runtime {pattern} {
 	variable kit
 	variable tcl
@@ -69,6 +95,8 @@ proc ::build::Win {vfs} {
 	variable version
 	set out [file join $root dist $version nam-viewer-$version-win-amd64.exe]
 	Wrap $out $vfs [Runtime tclkit-tkribbon-*-tcl@-win-amd64.exe] -icon [file join $root icons app.ico]
+	set out [file join $root dist $version nam-viewer-cli-$version-win-amd64.exe]
+	Wrap $out [CliVfs] [CliRuntime win] -icon [file join $root icons app.ico]
 }
 
 # ------------------------------------------------------------------ tar files, for Linux
@@ -143,9 +171,12 @@ proc ::build::Linux {vfs} {
 	close $f
 	set exe [file join $tmp nam-viewer]
 	Wrap $exe $vfs $runtime
+	set cli [file join $tmp nam-viewer-cli]
+	Wrap $cli [CliVfs] [CliRuntime linux]
 	set name nam-viewer-$version-linux-x86_64
 	set out [file join $root dist $version $name.tar.gz]
-	Tar $out [list $name/nam-viewer 0o755 [Read $exe] $name/README.md 0o644 [Read [file join $root README.md]]]
+	Tar $out [list $name/nam-viewer 0o755 [Read $exe] $name/nam-viewer-cli 0o755 [Read $cli] \
+		$name/README.md 0o644 [Read [file join $root README.md]]]
 	Say "[file nativename $out]   [format %.1f [expr {[file size $out] / 1048576.0}]] MB"
 }
 

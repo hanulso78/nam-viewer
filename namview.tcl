@@ -1,34 +1,55 @@
-# namview.tcl - NAM Viewer: plays the animation traces of ns-2 (.nam) and shows the statistics of its packet
-# traces (.tr). A program of tkribbon's widgets: the ribbon, the backstage, the start page, the tabs, the status
-# bar, the graphs and tables of the viewers, and rtk::canvas2d for the network where the kit has it.
+# namview.tcl - NAM Viewer: plays the animation traces of ns-2 (.nam), shows the statistics of its packet
+# traces (.tr) and plots the data files of xgraph. A program of tkribbon's widgets: the ribbon, the backstage,
+# the start page, the tabs, the status bar, the graphs and tables of the viewers, and rtk::canvas2d for the
+# network where the kit has it.
 #
-#     namview ?file.nam|file.tr ...?
+#     namview ?file.nam|file.tr|data ...?       data files (columns of numbers) opened together are one graph
+#     namview -xgraph data ... ?option ...?     as xgraph: the files on one graph, xgraph's options (-t title,
+#                                               -x and -y units, -lny, -m, ...); also when the program is named
+#                                               xgraph
+#     namview --summary|--report|--csv|--xgraph-data ...   the numbers of packet traces, without a window
+#                                               (nscli.tcl; --help lists them)
 
-package require Tk
+namespace eval ::app {
+	variable version 1.1
+	variable dir [file dirname [file normalize [info script]]]
+}
+lappend auto_path [file join $::app::dir lib]
+
+# the command line without a window: by this program, or by a console tclkit without Tk
+if { [string match --* [lindex $argv 0]] || [catch { package require Tk }] } {
+	package require nscli
+	if { ![::nscli::wanted $argv] } { set argv [list --help] }
+	exit [::nscli::main $argv]
+}
 package require tkribbon
 package require tkgraph
 
 namespace eval ::app {
-	variable version 1.0
-	variable dir [file dirname [file normalize [info script]]]
 	variable pages [dict create]
 	variable count 0
 	variable icons [list]
 	variable recent [list]
 	variable theme light
+	# the themes of tkribbon, light ones first
+	variable themes {light Light lightgray "Light gray" system System colorful Colorful darkgray "Dark gray"
+		black Black midnight Midnight nord Nord forest Forest plum Plum}
 	variable geometry 1280x820
 	variable playing 0
 	variable graphs 0
 	variable range 0
 	variable speed ""
 	variable bin Auto
+	variable points 0
+	variable logy 0
 	variable last ""
 	# Img's window format, for pictures of the network on the Tk canvas
 	variable img [expr {![catch { package require img::window }]}]
 }
-lappend auto_path [file join $::app::dir lib]
 package require namviewer
+package require namrecord
 package require nsstats
+package require xgview
 
 # ------------------------------------------------------------------ settings
 
@@ -53,7 +74,7 @@ proc ::app::LoadSettings {} {
 		set d [read $f]
 		close $f
 		if { [dict exists $d recent] } { set recent [lrange [dict get $d recent] 0 9] }
-		if { [dict exists $d theme] && [dict get $d theme] in {light darkgray} } { set theme [dict get $d theme] }
+		if { [dict exists $d theme] && [dict get $d theme] in [dict keys $::app::themes] } { set theme [dict get $d theme] }
 		if { [dict exists $d geometry] } { set geometry [dict get $d geometry] }
 	}] } { return }
 }
@@ -98,7 +119,7 @@ proc ::app::Icon {name {size 16}} {
 
 proc ::app::MakeIcon {img name size} {
 	variable theme
-	set mode [expr {$theme eq "light" ? "light" : "dark"}]
+	set mode [expr {[Dark] ? "dark" : "light"}]
 	image create photo $img -file [file join $::app::dir icons ${name}_16x.svg] \
 		-format [list svg -size $size -theme $mode]
 }
@@ -133,14 +154,15 @@ proc ::app::Build {} {
 	bind .nb <<NotebookTabChanged>> ::app::Sync
 
 	rtk::startpage .nb.start -title "NAM Viewer $::app::version" \
-		-subtitle "The animations and the packet traces of ns-2, on Windows and Linux. Made with tkribbon." \
+		-subtitle "The animations, packet traces and xgraph plots of ns-2, on Windows and Linux. Made with tkribbon." \
 		-starttext "Open" -recenttext "Recent traces"
-	.nb.start action add open -text "Open a trace" -detail "An animation (.nam) or a packet trace (.tr)" \
+	.nb.start action add open -text "Open a trace" -detail "An animation (.nam), a packet trace (.tr) or data for xgraph" \
 		-image [Icon OpenFolder 32] -command ::app::Choose
 	foreach {id text detail} {
 		showcase "Example: a wired network" "12 nodes, TCP and CBR flows, a link going down and up"
 		wireless "Example: a wireless network" "20 moving nodes with AODV, their range and energy"
 		simple "Example: four nodes" "The first script of every ns-2 course"
+		throughput "Example: an xgraph plot" "The throughput of the TCP flows of the wired network"
 	} {
 		.nb.start action add $id -text $text -detail $detail -image [Icon Document 32] \
 			-command [list ::app::OpenExample $id]
@@ -170,9 +192,10 @@ proc ::app::BuildRibbon {} {
 	.r tab add home -text "Home"
 	.r group add home gfile -text "File"
 	.r item add gfile open -text "Open" -image [Icon OpenFolder 32] -command ::app::Choose \
-		-tooltip "Open\nAn animation trace (.nam) or a packet trace (.tr). Ctrl+O"
+		-tooltip "Open\nAn animation trace (.nam), a packet trace (.tr) or data files for xgraph. Ctrl+O"
 	rtk::ribbonmenu .r.examples
-	foreach {id text} {showcase "Wired network (12 nodes)" wireless "Wireless network (20 nodes)" simple "Four nodes"} {
+	foreach {id text} {showcase "Wired network (12 nodes)" wireless "Wireless network (20 nodes)" simple "Four nodes"
+			throughput "An xgraph plot"} {
 		.r.examples add command -label $text -command [list ::app::OpenExample $id]
 	}
 	.r item add gfile examples -type menu -text "Examples" -image [Icon Document 32] -menu .r.examples
@@ -203,6 +226,12 @@ proc ::app::BuildRibbon {} {
 	.r item add gview range -type check -text "Range" -image [Icon Web] -size medium \
 		-variable ::app::range -command ::app::RangeChosen \
 		-tooltip "Range\nThe transmission range of the wireless nodes"
+	.r item add gview points -type check -text "Points" -image [Icon ScatterChart] -size medium \
+		-variable ::app::points -command { ::app::Do points $::app::points } \
+		-tooltip "Points\nA mark at each point of the lines of an xgraph plot"
+	.r item add gview logy -type check -text "Log Y" -image [Icon LogScale] -size medium \
+		-variable ::app::logy -command { ::app::Do logy $::app::logy } \
+		-tooltip "Log Y\nA logarithmic scale for the values of an xgraph plot"
 
 	.r group add home ganalyze -text "Analysis"
 	.r item add ganalyze stats -text "Statistics" -image [Icon BarChart 32] -command ::app::Companion \
@@ -217,7 +246,9 @@ proc ::app::BuildRibbon {} {
 
 	.r group add home gexport -text "Export"
 	.r item add gexport picture -text "Picture" -image [Icon Image 32] -command ::app::ExportPicture \
-		-tooltip "Picture\nA PNG of the network, or of the graph of the statistics"
+		-tooltip "Picture\nA PNG of the network, or of the graph (PNG, SVG or PDF)"
+	.r item add gexport record -text "Record" -image [Icon Video 32] -command ::app::Record \
+		-tooltip "Record\nThe animation as an animated GIF, or an MP4 video when ffmpeg is there"
 	rtk::ribbonmenu .r.csv
 	foreach {what label} {flows "Flows" links "Links" nodes "Nodes" drops "Drops"
 			series "Series over time" delays "Delay of each packet"} {
@@ -228,6 +259,9 @@ proc ::app::BuildRibbon {} {
 	.r.csv add command -label "Copy the report" -command { ::app::Do CopyReport }
 	.r item add gexport csv -type menu -text "Tables" -image [Icon Table 32] -menu .r.csv \
 		-tooltip "Tables\nThe numbers of the statistics as CSV files, for a spreadsheet or a plot"
+	# the same button for a plot of xgraph's data
+	rtk::ribbonmenu .r.xgcsv
+	.r.xgcsv add command -label "Data (CSV)..." -command { ::app::Do ExportChoose csv }
 
 	.r tab add look -text "View"
 	.r group add look gtheme -text "Theme"
@@ -235,6 +269,16 @@ proc ::app::BuildRibbon {} {
 		.r item add gtheme t_$style -type radio -text $text -image [Icon ColorPalette] -size medium \
 			-variable ::app::theme -value $style -command [list ::app::SetTheme $style]
 	}
+	# all the themes of tkribbon
+	rtk::ribbonmenu .r.themes
+	foreach {style text} $::app::themes {
+		# the light ones, then the dark ones
+		if { $style eq "colorful" } { .r.themes add separator }
+		.r.themes add radiobutton -label $text -variable ::app::theme -value $style \
+			-command [list ::app::SetTheme $style]
+	}
+	.r item add gtheme themes -type menu -text "Themes" -image [Icon ColorPalette 32] -menu .r.themes \
+		-tooltip "Themes\nAll the themes of tkribbon, light and dark"
 	.r group add look ghelp -text "Help"
 	.r item add ghelp about -text "About" -image [Icon StatusInformation 32] -command { ::app::ShowBackstage about }
 	.r qat {open play}
@@ -303,32 +347,98 @@ proc ::app::FillRecent {} {
 
 proc ::app::Choose {} {
 	set paths [tk_getOpenFile -parent . -title "Open ns-2 traces" -multiple 1 \
-		-filetypes {{"ns-2 traces" {.nam .tr}} {"NAM animation traces" {.nam}} {"Packet traces" {.tr}} {"All files" *}}]
-	foreach path $paths { Open $path }
+		-filetypes {{"ns-2 traces" {.nam .tr}} {"NAM animation traces" {.nam}} {"Packet traces" {.tr}}
+			{"Data for xgraph" {.xg .dat .txt .tr}} {"All files" *}}]
+	OpenFiles $paths
 }
 
 proc ::app::OpenExample {name} {
+	if { $name eq "throughput" } {
+		return [Open [file join $::app::dir examples throughput.xg]]
+	}
 	Open [file join $::app::dir examples $name.nam]
 }
 
 proc ::app::Dropped {event info} {
 	if { $event ne "drop" } { return copy }
-	foreach path [dict get $info files] {
-		if { [file isfile $path] } { after idle [list ::app::Open $path] }
-	}
+	set paths [lmap path [dict get $info files] { expr {[file isfile $path] ? $path : [continue]} }]
+	after idle [list ::app::OpenFiles $paths]
 	return copy
+}
+
+# Files opened together: the traces a tab each, the data files for xgraph one graph
+proc ::app::OpenFiles {paths} {
+	set data [list]
+	foreach path $paths {
+		if { [file isfile $path] && [Kind $path] eq "xg" } { lappend data $path } else { Open $path }
+	}
+	if { [llength $data] } { OpenGraph $data }
 }
 
 proc ::app::Kind {path} {
 	if { [string tolower [file extension $path]] eq ".nam" } { return nam }
 	if { ![catch { ::NsTrace::IsTrace $path } is] && $is } { return tr }
+	if { ![catch { ::XGraph::IsData $path } is] && $is } { return xg }
 	return nam
+}
+
+# A page for a viewer of the kind: nam, tr or xg
+proc ::app::NewPage {kind text} {
+	variable pages
+	variable count
+	variable theme
+	set page [frame .nb.p[incr count] -background [::rtk::palette bg]]
+	set v $page.v
+	switch -- $kind {
+		nam {
+			::namviewer::viewer $v -theme [expr {[Dark] ? "dark" : "light"}] -openstats ::app::Open
+			Tint $v
+		}
+		tr { ::nsstats::view $v -opennam ::app::Open }
+		xg { ::xgview::view $v }
+	}
+	# the ribbon has the commands of the tool bar
+	pack forget $v.bar
+	pack $v -fill both -expand 1
+	.nb add $page -text $text -image [Icon [dict get {nam Run tr BarChart xg LineChart} $kind]]
+	.nb select $page
+	return $page
+}
+
+# The data files of xgraph on one graph: the arguments of an xgraph command line, files and options
+proc ::app::OpenGraph {argv} {
+	variable pages
+	set files [::XGraph::Args [set g [::XGraph::New]] $argv]
+	::XGraph::Delete $g
+	set files [lmap f $files { file normalize $f }]
+	if { [llength $files] == 1 } {
+		dict for {page d} $pages {
+			if { [dict get $d file] eq [lindex $files 0] } {
+				.nb select $page
+				return [dict get $d view]
+			}
+		}
+	}
+	set text [file tail [lindex $files 0]]
+	if { [llength $files] > 1 } { append text " +[expr {[llength $files] - 1}]" }
+	set page [NewPage xg $text]
+	set v $page.v
+	dict set pages $page [dict create kind xg file [lindex $files 0] view $v]
+	Status "Reading [join [lmap f $files { file tail $f }] {, }]..."
+	update idletasks
+	if { [catch { ::xgview::load $v $argv } msg] } {
+		Close $page
+		Status "Not read: $msg"
+		return ""
+	}
+	upvar #0 [::xgview::V $v] S
+	foreach f $S(files) { AddRecent $f }
+	Sync
+	return $v
 }
 
 proc ::app::Open {path} {
 	variable pages
-	variable count
-	variable theme
 	set path [file normalize $path]
 	dict for {page d} $pages {
 		if { [dict get $d file] eq $path } {
@@ -341,19 +451,10 @@ proc ::app::Open {path} {
 		return ""
 	}
 	set kind [Kind $path]
-	set page [frame .nb.p[incr count] -background [::rtk::palette bg]]
+	if { $kind eq "xg" } { return [OpenGraph [list $path]] }
+	set page [NewPage $kind [file tail $path]]
 	set v $page.v
-	if { $kind eq "nam" } {
-		::namviewer::viewer $v -theme [expr {$theme eq "light" ? "light" : "dark"}] -openstats ::app::Open
-	} else {
-		::nsstats::view $v -opennam ::app::Open
-	}
-	# the ribbon has the commands of the tool bar
-	pack forget $v.bar
-	pack $v -fill both -expand 1
 	dict set pages $page [dict create kind $kind file $path view $v]
-	.nb add $page -text [file tail $path] -image [Icon [expr {$kind eq "nam" ? "Run" : "BarChart"}]]
-	.nb select $page
 	Sync
 	Status "Reading [file nativename $path]..."
 	update idletasks
@@ -403,17 +504,17 @@ proc ::app::View {page} {
 	variable pages
 	set d [dict get $pages $page]
 	set v [dict get $d view]
-	if { [dict get $d kind] eq "nam" } { return [::namviewer::V $v] }
-	return [::nsstats::V $v]
+	return [[dict get {nam ::namviewer::V tr ::nsstats::V xg ::xgview::V} [dict get $d kind]] $v]
 }
 
-# A command of the viewer of the current page: namviewer::$cmd or nsstats::$cmd with the viewer and args
+# A command of the viewer of the current page: namviewer::$cmd, nsstats::$cmd or xgview::$cmd with the viewer
+# and args
 proc ::app::Do {cmd args} {
 	variable pages
 	set page [Current]
 	if { $page eq "" } return
 	set d [dict get $pages $page]
-	set ns [expr {[dict get $d kind] eq "nam" ? "::namviewer" : "::nsstats"}]
+	set ns [dict get {nam ::namviewer tr ::nsstats xg ::xgview} [dict get $d kind]]
 	if { [llength [info commands ${ns}::$cmd]] } {
 		${ns}::$cmd [dict get $d view] {*}$args
 	}
@@ -425,6 +526,7 @@ proc ::app::Summary {page} {
 	set d [dict get $pages $page]
 	upvar #0 [View $page] S
 	if { [dict get $d kind] eq "nam" } { return $S(summary) }
+	if { [dict get $d kind] eq "xg" } { return [::xgview::Summary [dict get $d view]] }
 	set s [::NsTrace::Summary $S(trace)]
 	return [format "%s   %d flows, %d packets sent, %d received, %d dropped (%.2f%%)" \
 		[file tail [dict get $d file]] [llength [::NsTrace::Flows $S(trace)]] \
@@ -452,7 +554,18 @@ proc ::app::Sync {} {
 	foreach id {play start back fwd fit graphs} { .r item configure $id -state $nam }
 	.r.speed state [expr {$nam eq "normal" ? "!disabled" : "disabled"}]
 	.r.bin state [expr {$tr eq "normal" ? "!disabled" : "disabled"}]
-	.r item configure csv -state $tr
+	# Tables: the statistics of a packet trace, or the data of a plot
+	set xg [expr {$kind eq "xg" && $loaded ? "normal" : "disabled"}]
+	.r item configure csv -state [expr {$tr eq "normal" || $xg eq "normal" ? "normal" : "disabled"}] \
+		-menu [expr {$kind eq "xg" ? ".r.xgcsv" : ".r.csv"}]
+	foreach id {points logy} { .r item configure $id -state $xg }
+	if { $xg eq "normal" } {
+		set ::app::points $S(points)
+		set ::app::logy $S(logy)
+	} else {
+		set ::app::points 0
+		set ::app::logy 0
+	}
 	.r item configure picture -state [expr {$loaded ? "normal" : "disabled"}]
 	.r item configure close -state [expr {$page ne "" ? "normal" : "disabled"}]
 	set file [expr {$page ne "" ? [dict get $d file] : ""}]
@@ -472,9 +585,11 @@ proc ::app::Sync {} {
 		.r item configure range -state disabled
 	}
 	# a picture of the network needs rtk::canvas2d or Img; one of the statistics, the graph
-	if { $kind eq "nam" && $loaded && !$S(fancy) && !$::app::img } {
+	set pictures [expr {$kind eq "nam" && $loaded && ($S(fancy) || $::app::img)}]
+	if { $kind eq "nam" && $loaded && !$pictures } {
 		.r item configure picture -state disabled
 	}
+	.r item configure record -state [expr {$pictures ? "normal" : "disabled"}]
 	if { $kind eq "tr" } { set bin $S(bin) }
 	if { $page ne "" } {
 		wm title . "[file tail $file] - NAM Viewer"
@@ -483,7 +598,7 @@ proc ::app::Sync {} {
 		wm title . "NAM Viewer"
 		Status "Open a trace, drop one here, or try an example"
 	}
-	.sb set theme [expr {$::app::theme eq "light" ? "Light" : "Dark"}]
+	.sb set theme [dict get $::app::themes $::app::theme]
 }
 
 proc ::app::Status {text} {
@@ -562,6 +677,41 @@ proc ::app::ExportPicture {} {
 	if { [dict get $pages $page kind] eq "nam" } { Do ExportChoose } else { Do ExportChoose png }
 }
 
+proc ::app::Record {} {
+	variable pages
+	set page [Current]
+	if { $page eq "" || [dict get $pages $page kind] ne "nam" } return
+	::namrecord::dialog [dict get $pages $page view] ::app::Recorded
+}
+
+proc ::app::Recorded {path} {
+	Status "Written: [file nativename $path]"
+}
+
+# Is the theme a dark one? (by its background)
+proc ::app::Dark {} {
+	lassign [winfo rgb . [::rtk::palette bg]] r g b
+	return [expr {0.3 * $r + 0.59 * $g + 0.11 * $b < 32768}]
+}
+
+# The network of a viewer in the light or dark of the theme; the themes other than Light and Dark gray (for which
+# the viewer has colors of its own) lend it their background, panels and text
+proc ::app::Tint {v} {
+	variable theme
+	set mode [expr {[Dark] ? "dark" : "light"}]
+	set colors {}
+	if { $theme ni {light darkgray system} } {
+		set bg [::rtk::palette bg]
+		set fg [::rtk::palette fg]
+		set colors [list bg $bg panel [::rtk::palette panel] text $fg dim [::rtk::palette dim] \
+			grid [::namviewer::Mix $bg $fg 0.06] head [::rtk::palette accent] \
+			link [::namviewer::Mix $bg $fg [expr {$mode eq "dark" ? 0.22 : 0.25}]] \
+			node [::namviewer::Mix $bg #ffffff [expr {$mode eq "dark" ? 0.06 : 0.7}]] \
+			nodeline [::namviewer::Mix $bg $fg 0.75] bar [::namviewer::Mix $bg $fg 0.18]]
+	}
+	::namviewer::tint $v $mode $colors
+}
+
 proc ::app::SetTheme {style} {
 	variable theme
 	variable pages
@@ -575,13 +725,8 @@ proc ::app::SetTheme {style} {
 	}
 	dict for {page d} $pages {
 		$page configure -background [::rtk::palette bg]
-		if { [dict get $d kind] eq "nam" } {
-			upvar #0 [View $page] S
-			# the network in the light or dark of its own
-			if { ($S(theme) eq "light") != ($style eq "light") } { ::namviewer::ToggleTheme [dict get $d view] }
-		} else {
-			catch { rtk::themescope [dict get $d view] $style }
-		}
+		catch { rtk::themescope [dict get $d view] $style }
+		if { [dict get $d kind] eq "nam" } { Tint [dict get $d view] }
 	}
 	Sync
 	SaveSettings
@@ -592,8 +737,14 @@ proc ::app::SetTheme {style} {
 proc ::app::Main {argv} {
 	LoadSettings
 	Build
-	foreach path $argv {
-		after idle [list ::app::Open $path]
+	# as xgraph: "-xgraph files options", or the program named xgraph
+	set name [string tolower [file rootname [file tail [info nameofexecutable]]]]
+	if { [lindex $argv 0] eq "-xgraph" } {
+		after idle [list ::app::OpenGraph [lrange $argv 1 end]]
+	} elseif { $name eq "xgraph" && [llength $argv] } {
+		after idle [list ::app::OpenGraph $argv]
+	} elseif { [llength $argv] } {
+		after idle [list ::app::OpenFiles $argv]
 	}
 }
 

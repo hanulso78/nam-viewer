@@ -39,6 +39,9 @@ NAM Viewer reads the same `.nam` files and needs nothing else. In the `finish` p
 - A timeline of the traffic with the drops marked, and graphs of the throughput, delay, queues and drops of every
   flow under the network; a click on a graph goes to that time.
 - Tooltips on packets and links (bandwidth, delay, the packet's flow and sequence number).
+- **Record** (Home > Export): the animation as an animated GIF, for slides, a web page or a README, or as an
+  MP4 video when [ffmpeg](https://ffmpeg.org) is on the PATH. You choose the time span, the speed, the frames a
+  second and the size; the time is written in a corner of each frame.
 
 ## Statistics (.tr)
 
@@ -54,7 +57,8 @@ NAM Viewer reads the same `.nam` files and needs nothing else. In the `finish` p
 ![The statistics of showcase.tr](docs/statistics-dark.png)
 
 The **Statistics** button opens the `.tr` file of the same run beside a `.nam`, and **Animation** goes the other
-way. Light and dark themes are on the View tab.
+way. The View tab has the ten themes of tkribbon, light and dark (Light, Light gray, Dark gray, Black, Midnight,
+Nord, Forest, Plum, Colorful, and the system's colors); the network takes the colors of the theme.
 
 | | |
 |---|---|
@@ -66,14 +70,45 @@ On Linux (AlmaLinux 8, the same program from the tar.gz), a wireless network wit
 |---|---|
 | ![Wireless network on Linux](docs/linux-wireless-dark.png) | ![Statistics on Linux](docs/linux-statistics-light.png) |
 
+## Plots of xgraph
+
+ns-2 scripts often end with `exec xgraph out0.tr out1.tr -geometry 800x400 &`, and xgraph is as hard to find
+as nam. NAM Viewer opens xgraph's data files (two columns of numbers, sets apart by an empty line, `"name`
+lines and `TitleText:`, `XUnitText:`, `YUnitText:`, `LogX:`, `LogY:` settings) as a graph with a legend, the
+values under the pointer and zoom with the wheel; Points and Log Y are on the View tab, and the graph can be
+saved as PNG, SVG or PDF and its data as CSV. Several files dropped or opened together go on one graph.
+
+Put it in place of xgraph in the script:
+
+    exec nam-viewer -xgraph out0.tr out1.tr out2.tr -t "Throughput" -x "Time (s)" -y "Mb/s" &
+
+xgraph's own options are understood where they matter (`-t`, `-x`, `-y`, `-lnx`, `-lny`, `-m`, `-nl`) and
+skipped otherwise (`-geometry`, `-bg`, colors, fonts). On Linux a link named `xgraph` to `nam-viewer` makes
+the scripts work unchanged.
+
+## Command line
+
+The numbers of packet traces without a window, for scripts that run many simulations, in place of awk:
+
+    nam-viewer-cli --summary run1.tr run2.tr run3.tr > results.csv
+    nam-viewer-cli --report out.tr
+    nam-viewer-cli --csv flows|links|nodes|drops|series|delays out.tr ?--bin 0.5? ?-o file.csv?
+    nam-viewer-cli --xgraph-data throughput|delay|drops|bytes out.tr ?--bin 0.5? ?--type tcp? > tput.xg
+
+`--summary` writes a CSV row for each trace (sent, received, dropped, loss, throughput, delay, duration, flows,
+bytes); `--xgraph-data` writes a data file of xgraph with a set for each flow, which NAM Viewer (or xgraph)
+plots. `nam-viewer-cli` is a console program without the window (5 MB); `nam-viewer` itself takes the same
+commands, though on Windows it writes them only into a file (`-o`) or a pipe. `--help` lists them all.
+
 ## Download and run
 
 From the [latest release](https://github.com/hanulso78/nam-viewer/releases/latest):
 
 | System | File |
 |---|---|
-| Windows 10/11, 64-bit | [nam-viewer-1.0-win-amd64.exe](https://github.com/hanulso78/nam-viewer/releases/download/v1.0/nam-viewer-1.0-win-amd64.exe): run it |
-| Linux x86_64 | [nam-viewer-1.0-linux-x86_64.tar.gz](https://github.com/hanulso78/nam-viewer/releases/download/v1.0/nam-viewer-1.0-linux-x86_64.tar.gz): unpack, then `./nam-viewer` |
+| Windows 10/11, 64-bit | [nam-viewer-1.1-win-amd64.exe](https://github.com/hanulso78/nam-viewer/releases/download/v1.1/nam-viewer-1.1-win-amd64.exe): run it |
+| Windows, command line only | [nam-viewer-cli-1.1-win-amd64.exe](https://github.com/hanulso78/nam-viewer/releases/download/v1.1/nam-viewer-cli-1.1-win-amd64.exe): a console program, see [Command line](#command-line) |
+| Linux x86_64 | [nam-viewer-1.1-linux-x86_64.tar.gz](https://github.com/hanulso78/nam-viewer/releases/download/v1.1/nam-viewer-1.1-linux-x86_64.tar.gz): unpack, then `./nam-viewer` (and `./nam-viewer-cli`) |
 
 **Windows says "Windows protected your PC"?** The program is not signed with a code-signing certificate, so
 Microsoft Defender SmartScreen warns about it the first time. Click **More info**, then **Run anyway**. If your
@@ -115,7 +150,7 @@ NsTrace::Csv $t flows flows.csv
 
 wraps `namview.tcl` (as `main.tcl`), `lib`, `icons` and `examples` into a Tcl 9 tclkit with tkribbon and writes
 `dist/<version>/nam-viewer-<version>-win-amd64.exe` and `dist/<version>/nam-viewer-<version>-linux-x86_64.tar.gz`, with
-`dist/<version>/release-notes.md` from `release-notes/<version>.md` when there is one. See the top of
+`dist/<version>/release-notes.md` from `release-notes/<version>.md` when there is one. `nam-viewer-cli` is the same program on a console tclkit without Tk. See the top of
 `build.tcl` for where it looks for the kits. `tools/mkicon.tcl` makes `icons/app.png` and `icons/app.ico` from
 `icons/app.svg`.
 
@@ -130,5 +165,6 @@ Icons: Visual Studio Image Library (Microsoft).
 ## License
 
 The sources are under the [MIT License](LICENSE). The ready-made executables contain a tkribbon runtime and may be
-used and passed on free of charge by anyone, organizations included; tkribbon in other programs is under [its own
+used and passed on free of charge by anyone, organizations included. Taking the tkribbon runtime out of them, or
+using it apart from NAM Viewer, is not allowed; tkribbon in other programs is under [its own
 license](https://github.com/hanulso78/tkribbon-release).
