@@ -568,7 +568,7 @@ proc ::namviewer::BuildScene {w} {
 	set big [expr {$S(wireless) ? 11.0 : 16.0}]
 	set S(r) [expr {max(7.0, min(22.0, $big * sqrt($S(zoom))))}]
 	# nodes not wider than a fifth of a short link, so they keep apart
-	if { !$S(wireless) } { set S(r) [expr {max(min(7.0, $S(scale) * 0.3), min($S(r), $S(scale) * 0.2))}] }
+	if { !$S(wireless) } { set S(r) [expr {max(min(7.0, $S(scale) * 0.22), min($S(r), $S(scale) * 0.2))}] }
 	# the links thinner where they are short (a big network)
 	set S(lane) [expr {max(min(3.0, max(1.2, $S(scale) * 0.045)), min(7.0, 5.0 * sqrt($S(zoom)), $S(scale) * 0.045))}]
 
@@ -685,7 +685,7 @@ proc ::namviewer::BuildScene {w} {
 		}
 		set text [expr {[dict get $n label] ne "" ? [dict get $n label] : $id}]
 		set font [list TkDefaultFont [expr {$r >= 14 ? 10 : ($r >= 8 ? 8 : 6)}] bold]
-		if { $r < 5.5 } { set text "" }
+		if { $r < 6.5 } { set text "" }
 		set label [$c create text $x $y -text $text -font $font -tags [list nodelabel node:$id n:$id]]
 		dict set S(nodeItems) $id [list $item $label]
 	}

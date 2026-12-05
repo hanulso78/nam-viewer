@@ -18,7 +18,7 @@ set root [file dirname [file normalize [info script]]]
 
 namespace eval ::build {
 	variable root $::root
-	variable kit D:/Works/tkribbon/build/tclkit-dev/0.4.1
+	variable kit D:/Works/tkribbon/build/dist/0.5.0
 	variable wrap D:/Works/mytcl/tools/tclkit/wrap9.tcl
 	variable version ""
 	variable tcl 9.0.4
