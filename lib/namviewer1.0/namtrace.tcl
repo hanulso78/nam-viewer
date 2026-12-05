@@ -819,59 +819,210 @@ proc ::NamTrace::WorldBox {t} {
 	return [concat [Place $t 0 [lindex $world 1]] [Place $t [lindex $world 0] 0]]
 }
 
+# Places the nodes of a network without orientations: each part of it (nodes joined by links) by stress
+# majorization on the hops between its nodes, started from a pivot MDS; the parts side by side, the biggest
+# first. The links come out about 1 long.
 proc ::NamTrace::Springs {ids links} {
-	set n [llength $ids]
-	set pos [dict create]
-	set i 0
-	set pi [expr {acos(-1)}]
+	set adj [dict create]
+	foreach id $ids { dict set adj $id {} }
+	dict for {key l} $links {
+		set s [dict get $l s]; set d [dict get $l d]
+		if { $s eq $d || ![dict exists $adj $s] || ![dict exists $adj $d] } continue
+		dict lappend adj $s $d
+		dict lappend adj $d $s
+	}
+	# the parts
+	set seen [dict create]
+	set parts [list]
 	foreach id $ids {
-		set a [expr {2 * $pi * $i / $n}]
-		dict set pos $id [list [expr {cos($a) * $n / 4.0}] [expr {sin($a) * $n / 4.0}]]
-		incr i
-	}
-	set edges [list]
-	dict for {key l} $links { lappend edges [list [dict get $l s] [dict get $l d]] }
-	set steps [expr {$n > 150 ? 60 : 200}]
-	for {set step 0} {$step < $steps} {incr step} {
-		set move [dict create]
-		foreach id $ids { dict set move $id {0.0 0.0} }
-		# every pair pushes apart, a link pulls to a length of 1
-		foreach a $ids {
-			lassign [dict get $pos $a] ax ay
-			set mx 0.0; set my 0.0
-			foreach b $ids {
-				if { $a eq $b } continue
-				lassign [dict get $pos $b] bx by
-				set dx [expr {$ax - $bx}]
-				set dy [expr {$ay - $by}]
-				set d2 [expr {max(0.01, $dx * $dx + $dy * $dy)}]
-				set mx [expr {$mx + $dx / $d2 * 0.1}]
-				set my [expr {$my + $dy / $d2 * 0.1}]
+		if { [dict exists $seen $id] } continue
+		dict set seen $id 1
+		set part [list $id]
+		for { set k 0 } { $k < [llength $part] } { incr k } {
+			foreach nb [dict get $adj [lindex $part $k]] {
+				if { ![dict exists $seen $nb] } { dict set seen $nb 1; lappend part $nb }
 			}
-			dict set move $a [list $mx $my]
 		}
-		foreach e $edges {
-			lassign $e a b
-			lassign [dict get $pos $a] ax ay
-			lassign [dict get $pos $b] bx by
-			set dx [expr {$bx - $ax}]
-			set dy [expr {$by - $ay}]
-			set d [expr {max(0.01, hypot($dx, $dy))}]
-			set f [expr {($d - 1.0) * 0.1 / $d}]
-			lassign [dict get $move $a] mx my
-			dict set move $a [list [expr {$mx + $dx * $f}] [expr {$my + $dy * $f}]]
-			lassign [dict get $move $b] mx my
-			dict set move $b [list [expr {$mx - $dx * $f}] [expr {$my - $dy * $f}]]
+		lappend parts $part
+	}
+	set parts [lsort -command [list apply {{a b} { expr {[llength $b] - [llength $a]} }}] $parts]
+	set pos [dict create]
+	set offset 0.0
+	foreach part $parts {
+		set p [Stress $part $adj]
+		set xs [list]; set ys [list]
+		dict for {id xy} $p { lappend xs [lindex $xy 0]; lappend ys [lindex $xy 1] }
+		set x0 [tcl::mathfunc::min {*}$xs]; set x1 [tcl::mathfunc::max {*}$xs]
+		set y0 [tcl::mathfunc::min {*}$ys]
+		dict for {id xy} $p {
+			dict set pos $id [list [expr {[lindex $xy 0] - $x0 + $offset}] [expr {[lindex $xy 1] - $y0}]]
 		}
-		set cool [expr {1.0 - double($step) / $steps}]
-		foreach id $ids {
-			lassign [dict get $pos $id] x y
-			lassign [dict get $move $id] mx my
-			set len [expr {hypot($mx, $my)}]
-			if { $len > 0.2 } { set mx [expr {$mx / $len * 0.2}]; set my [expr {$my / $len * 0.2}] }
-			dict set pos $id [list [expr {$x + $mx * $cool}] [expr {$y + $my * $cool}]]
+		set offset [expr {$offset + $x1 - $x0 + 1.5}]
+	}
+	return $pos
+}
+
+# The hops from a node to the others of its part: a list in the order of the part (index -> hops)
+proc ::NamTrace::Hops {from nbs n {limit 1000000}} {
+	set dist [lrepeat $n -1]
+	lset dist $from 0
+	set queue [list $from]
+	set k 0
+	while { $k < [llength $queue] } {
+		set i [lindex $queue $k]
+		incr k
+		set d [lindex $dist $i]
+		if { $d >= $limit } continue
+		incr d
+		foreach j [lindex $nbs $i] {
+			if { [lindex $dist $j] < 0 } { lset dist $j $d; lappend queue $j }
 		}
 	}
+	return $dist
+}
+
+proc ::NamTrace::Stress {part adj} {
+	# the same picture each time
+	expr {srand(12345)}
+	set n [llength $part]
+	if { $n == 1 } { return [dict create [lindex $part 0] {0.0 0.0}] }
+	# the nodes by their index in the part
+	set index [dict create]
+	set i 0
+	foreach id $part { dict set index $id $i; incr i }
+	set nbs [lmap id $part { lmap nb [dict get $adj $id] { dict get $index $nb } }]
+	if { $n == 2 } { return [dict create [lindex $part 0] {0.0 0.0} [lindex $part 1] {1.0 0.0}] }
+
+	# pivots far from each other, and the hops from each
+	set k [expr {min($n, 30)}]
+	set pivots [list 0]
+	set rows [list [Hops 0 $nbs $n]]
+	set near [lindex $rows 0]
+	while { [llength $pivots] < $k } {
+		set best -1; set far -1
+		for { set j 0 } { $j < $n } { incr j } {
+			if { [lindex $near $j] > $far } { set far [lindex $near $j]; set best $j }
+		}
+		if { $far <= 0 } break
+		lappend pivots $best
+		set row [Hops $best $nbs $n]
+		lappend rows $row
+		set near [lmap a $near b $row { expr {min($a, $b)} }]
+	}
+	set k [llength $pivots]
+
+	# pivot MDS: the squared hops centred twice, the two strongest directions
+	set sq [lmap row $rows { lmap d $row { expr {double($d) * $d} } }]
+	set rmean [lmap row $sq { expr {[tcl::mathop::+ {*}$row] / $n} }]
+	set cmean [list]
+	for { set j 0 } { $j < $n } { incr j } {
+		set s 0.0
+		foreach row $sq { set s [expr {$s + [lindex $row $j]}] }
+		lappend cmean [expr {$s / $k}]
+	}
+	set all [expr {[tcl::mathop::+ {*}$rmean] / $k}]
+	# C: k rows of n
+	set C [lmap row $sq rm $rmean { lmap v $row cm $cmean { expr {-0.5 * ($v - $rm - $cm + $all)} } }]
+	# B = C Ct (k x k)
+	set B [list]
+	foreach a $C {
+		set brow [list]
+		foreach b $C {
+			set s 0.0
+			foreach x $a y $b { set s [expr {$s + $x * $y}] }
+			lappend brow $s
+		}
+		lappend B $brow
+	}
+	set vecs [list]
+	foreach dim {0 1} {
+		set v [lmap _ $pivots { expr {rand() - 0.5} }]
+		for { set it 0 } { $it < 60 } { incr it } {
+			# without the direction found before
+			foreach u $vecs {
+				set dot 0.0
+				foreach x $v y $u { set dot [expr {$dot + $x * $y}] }
+				set v [lmap x $v y $u { expr {$x - $dot * $y} }]
+			}
+			set w [lmap brow $B { set s 0.0; foreach x $brow y $v { set s [expr {$s + $x * $y}] }; set s }]
+			set len [expr {sqrt([tcl::mathop::+ {*}[lmap x $w { expr {$x * $x} }]])}]
+			if { $len < 1e-12 } break
+			set v [lmap x $w { expr {$x / $len} }]
+		}
+		lappend vecs $v
+	}
+	# the places: the hops projected on the two directions
+	set xs [list]; set ys [list]
+	for { set j 0 } { $j < $n } { incr j } {
+		set x 0.0; set y 0.0
+		foreach row $C a [lindex $vecs 0] b [lindex $vecs 1] {
+			set c [lindex $row $j]
+			set x [expr {$x + $c * $a}]
+			set y [expr {$y + $c * $b}]
+		}
+		lappend xs $x; lappend ys $y
+	}
+	# links about 1 long
+	set sum 0.0; set cnt 0
+	for { set i 0 } { $i < $n } { incr i } {
+		foreach j [lindex $nbs $i] {
+			set sum [expr {$sum + hypot([lindex $xs $i] - [lindex $xs $j], [lindex $ys $i] - [lindex $ys $j])}]
+			incr cnt
+		}
+	}
+	set f [expr {$cnt && $sum > 1e-9 ? $cnt / $sum : 1.0}]
+	# a little noise, so that nodes in the same place come apart
+	set xs [lmap x $xs { expr {$x * $f + (rand() - 0.5) * 0.05} }]
+	set ys [lmap y $ys { expr {$y * $f + (rand() - 0.5) * 0.05} }]
+
+	# the pairs that pull: all of them in a small part; else those up to 3 hops apart and the pivots
+	set terms [list]
+	if { $n <= 160 } {
+		for { set i 0 } { $i < $n } { incr i } {
+			set row [Hops $i $nbs $n]
+			set t [list]
+			for { set j 0 } { $j < $n } { incr j } {
+				if { $j != $i } { lappend t $j [lindex $row $j] }
+			}
+			lappend terms $t
+		}
+	} else {
+		for { set i 0 } { $i < $n } { incr i } {
+			set row [Hops $i $nbs $n 3]
+			set t [list]
+			set mine [dict create]
+			for { set j 0 } { $j < $n } { incr j } {
+				if { $j != $i && [lindex $row $j] > 0 } { lappend t $j [lindex $row $j]; dict set mine $j 1 }
+			}
+			foreach p $pivots prow $rows {
+				if { $p != $i && ![dict exists $mine $p] } { lappend t $p [lindex $prow $i] }
+			}
+			lappend terms $t
+		}
+	}
+	# stress majorization, node by node
+	set rounds [expr {$n <= 160 ? 80 : 50}]
+	for { set it 0 } { $it < $rounds } { incr it } {
+		for { set i 0 } { $i < $n } { incr i } {
+			set xi [lindex $xs $i]; set yi [lindex $ys $i]
+			set sx 0.0; set sy 0.0; set sw 0.0
+			foreach {j d} [lindex $terms $i] {
+				set dx [expr {$xi - [lindex $xs $j]}]
+				set dy [expr {$yi - [lindex $ys $j]}]
+				set len [expr {max(1e-6, hypot($dx, $dy))}]
+				set w [expr {1.0 / ($d * $d)}]
+				set sx [expr {$sx + $w * ([lindex $xs $j] + $d * $dx / $len)}]
+				set sy [expr {$sy + $w * ([lindex $ys $j] + $d * $dy / $len)}]
+				set sw [expr {$sw + $w}]
+			}
+			if { $sw > 0 } {
+				lset xs $i [expr {$sx / $sw}]
+				lset ys $i [expr {$sy / $sw}]
+			}
+		}
+	}
+	set pos [dict create]
+	foreach id $part x $xs y $ys { dict set pos $id [list $x $y] }
 	return $pos
 }
 
